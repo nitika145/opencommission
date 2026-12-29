@@ -1,0 +1,3 @@
+device_id,site_id,protocol,broker_url,topic,expected_interval_sec,temperature_min,temperature_max
+pump_01,site_01,MQTT,wss://broker.hivemq.com:8884/mqtt,opencommission/site_01/pump_01/telemetry,60,0,80
+tank_01,site_01,MQTT,wss://broker.hivemq.com:8884/mqtt,opencommission/site_01/tank_01/telemetry,60,0,100
