@@ -3,26 +3,26 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>OpenCommission | Industrial Device Commissioning</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OpenCommission | Device Commissioning</title>
 <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#0b1220;color:#e5e7eb;font-family:Arial,sans-serif}
 header{padding:24px 6%;background:#111c30;border-bottom:1px solid #26344c}
 h1{margin:0;color:#60a5fa;font-size:27px}
-header p{color:#9ca3af;margin:8px 0 0}
+header p{color:#9ca3af}
 main{max-width:1150px;margin:30px auto;padding:0 20px}
 .panel{background:#111c30;border:1px solid #26344c;border-radius:12px;padding:20px;margin-bottom:20px}
 h2{font-size:19px;margin-top:0}
-button,.upload{background:#2563eb;color:white;border:0;padding:11px 16px;border-radius:7px;cursor:pointer;font-weight:bold}
-button:disabled{opacity:.5;cursor:not-allowed}
+button{background:#2563eb;color:white;border:0;padding:11px 16px;border-radius:7px;cursor:pointer;font-weight:bold;margin:4px 3px 4px 0}
 button.secondary{background:#334155}
+button:disabled{opacity:.5;cursor:not-allowed}
 input[type=file]{margin:12px 0;color:#cbd5e1}
 .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
 .stat{background:#1b2940;padding:17px;border-radius:9px}
 .stat strong{display:block;font-size:25px;margin-top:7px}
-small,.muted{color:#94a3b8}
+.muted{color:#94a3b8}
 table{width:100%;border-collapse:collapse;margin-top:15px;font-size:13px}
 th,td{padding:12px 9px;text-align:left;border-bottom:1px solid #26344c}
 th{color:#93c5fd}
@@ -30,13 +30,11 @@ th{color:#93c5fd}
 .pass{background:#14532d;color:#bbf7d0}
 .fail{background:#7f1d1d;color:#fecaca}
 .pending{background:#374151;color:#d1d5db}
-.log{background:#080f1c;border-radius:8px;padding:14px;max-height:220px;overflow:auto;font-size:12px;line-height:1.7;color:#a7f3d0}
-.actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:15px}
+.log{background:#080f1c;border-radius:8px;padding:14px;max-height:230px;overflow:auto;font-size:12px;line-height:1.7;color:#a7f3d0}
 @media(max-width:650px){.stats{grid-template-columns:repeat(2,1fr)}table{font-size:11px}}
 </style>
 </head>
 <body>
-
 <header>
 <h1>OpenCommission</h1>
 <p>Industrial IoT Device Commissioning & Acceptance Testing</p>
@@ -46,13 +44,19 @@ th{color:#93c5fd}
 
 <section class="panel">
 <h2>One-Click Commissioning Audit</h2>
-<p class="muted">Import your expected device configuration and test device readiness before handover.</p>
+<p class="muted">Import expected device configuration and test device readiness before handover.</p>
 <input type="file" id="csvFile" accept=".csv">
-<div class="actions">
+<br>
 <button onclick="importCSV()">Import Device CSV</button>
 <button class="secondary" onclick="downloadSample()">Download Sample CSV</button>
-</div>
-<p id="importMessage" class="muted">No configuration imported yet.</p>
+<p id="importMessage" class="muted">No configuration imported.</p>
+</section>
+
+<section class="panel">
+<h2>Device Telemetry Simulator</h2>
+<p class="muted">Simulate MQTT telemetry for imported devices. This is a development test, not proof of physical device connectivity.</p>
+<button onclick="publishSimulation()" id="simButton" disabled>Publish Test Telemetry</button>
+<p id="simMessage" class="muted">Import devices to enable simulator.</p>
 </section>
 
 <section class="panel">
@@ -67,26 +71,18 @@ th{color:#93c5fd}
 
 <section class="panel">
 <h2>Device Readiness</h2>
-<div class="actions">
 <button id="auditButton" onclick="runAudit()" disabled>Run Commissioning Audit</button>
 <button class="secondary" onclick="downloadReport()">Download Audit Report</button>
-</div>
-
 <div style="overflow-x:auto">
 <table>
 <thead>
 <tr>
-<th>Device</th>
-<th>Site</th>
-<th>Protocol</th>
-<th>MQTT Connection</th>
-<th>Telemetry</th>
-<th>Result</th>
-<th>Details</th>
+<th>Device</th><th>Site</th><th>Protocol</th>
+<th>Connection</th><th>Telemetry</th><th>Result</th><th>Details</th>
 </tr>
 </thead>
 <tbody id="deviceTable">
-<tr><td colspan="7" class="muted">Import a CSV file to begin.</td></tr>
+<tr><td colspan="7">Import a CSV file to begin.</td></tr>
 </tbody>
 </table>
 </div>
@@ -98,354 +94,350 @@ th{color:#93c5fd}
 </section>
 
 <section class="panel">
-<h2>How this audit works</h2>
+<h2>Audit Process</h2>
 <p class="muted">
-1. Import expected device configuration.<br>
+1. Import device configuration.<br>
 2. Validate configuration fields.<br>
 3. Test MQTT broker connectivity.<br>
-4. Subscribe to the expected telemetry topic.<br>
-5. Validate received telemetry and timestamp.<br>
-6. Generate device-wise commissioning results.
+4. Receive device telemetry.<br>
+5. Validate temperature and timestamp.<br>
+6. Generate commissioning results.
 </p>
-<p class="muted">
-A public MQTT broker is used for demonstration. Real industrial commissioning requires authorised access to the actual device network and broker.
-</p>
+<p class="muted">Real industrial deployment will require an authorised edge connector and access to actual device networks.</p>
 </section>
-
 </main>
 
 <script>
-let devices = [];
-let auditRunning = false;
+let devices=[];
+let auditRunning=false;
 
-const $ = id => document.getElementById(id);
+const $=id=>document.getElementById(id);
 
-function log(message) {
-  const time = new Date().toLocaleTimeString();
-  $("logs").innerHTML += `<br>[${time}] ${escapeHTML(message)}`;
-  $("logs").scrollTop = $("logs").scrollHeight;
+function log(message){
+ const time=new Date().toLocaleTimeString();
+ $("logs").innerHTML+="<br>["+time+"] "+escapeHTML(message);
+ $("logs").scrollTop=$("logs").scrollHeight;
 }
 
-function escapeHTML(value) {
-  return String(value ?? "").replace(/[&<>"']/g, c => ({
-    "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
-  }[c]));
+function escapeHTML(value){
+ return String(value??"").replace(/[&<>"']/g,c=>({
+ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
+ }[c]));
 }
 
-function parseCSV(text) {
-  const lines = text.trim().split(/\r?\n/);
-  if (lines.length < 2) throw new Error("CSV has no device rows.");
+function parseCSV(text){
+ const lines=text.trim().split(/\r?\n/);
+ if(lines.length<2)throw Error("CSV has no device rows.");
 
-  const headers = lines[0].split(",").map(x => x.trim());
-  const required = [
-    "device_id","site_id","protocol","broker_url","topic",
-    "expected_interval_sec","temperature_min","temperature_max"
-  ];
+ const headers=lines[0].split(",").map(x=>x.trim());
+ const required=[
+ "device_id","site_id","protocol","broker_url","topic",
+ "expected_interval_sec","temperature_min","temperature_max"
+ ];
 
-  for (const field of required) {
-    if (!headers.includes(field)) {
-      throw new Error("Missing required column: " + field);
-    }
+ for(const field of required){
+  if(!headers.includes(field))throw Error("Missing column: "+field);
+ }
+
+ return lines.slice(1).filter(x=>x.trim()).map(line=>{
+  const values=line.split(",");
+  const row={};
+  headers.forEach((h,i)=>row[h]=(values[i]||"").trim());
+
+  return {
+   device_id:row.device_id,
+   site_id:row.site_id,
+   protocol:row.protocol.toUpperCase(),
+   broker_url:row.broker_url,
+   topic:row.topic,
+   expected_interval_sec:Number(row.expected_interval_sec),
+   temperature_min:Number(row.temperature_min),
+   temperature_max:Number(row.temperature_max),
+   connection:"NOT TESTED",
+   telemetry:"NOT TESTED",
+   result:"NOT TESTED",
+   details:"Waiting for audit",
+   messages:0
+  };
+ });
+}
+
+async function importCSV(){
+ const file=$("csvFile").files[0];
+ if(!file){alert("Select a CSV file.");return;}
+
+ try{
+  const imported=parseCSV(await file.text());
+
+  if(imported.length===0)throw Error("No device rows found.");
+
+  for(const d of imported){
+   if(!d.device_id||!d.site_id||!d.topic||!d.broker_url||
+      d.protocol!=="MQTT"||
+      !Number.isFinite(d.expected_interval_sec)||d.expected_interval_sec<=0||
+      !Number.isFinite(d.temperature_min)||
+      !Number.isFinite(d.temperature_max)||
+      d.temperature_min>d.temperature_max){
+    throw Error("Invalid device configuration.");
+   }
   }
 
-  return lines.slice(1).filter(line => line.trim()).map((line, index) => {
-    const values = line.split(",");
-    const row = {};
-    headers.forEach((header, i) => row[header] = (values[i] || "").trim());
+  if(new Set(imported.map(d=>d.device_id)).size!==imported.length){
+   throw Error("Duplicate device IDs found.");
+  }
 
-    return {
-      device_id: row.device_id,
-      site_id: row.site_id,
-      protocol: row.protocol.toUpperCase(),
-      broker_url: row.broker_url,
-      topic: row.topic,
-      expected_interval_sec: Number(row.expected_interval_sec),
-      temperature_min: Number(row.temperature_min),
-      temperature_max: Number(row.temperature_max),
-      connection: "NOT TESTED",
-      telemetry: "NOT TESTED",
-      result: "NOT TESTED",
-      details: "Waiting for audit",
-      messages: 0
-    };
+  devices=imported;
+  $("importMessage").textContent=devices.length+" devices imported successfully.";
+  $("auditButton").disabled=false;
+  $("simButton").disabled=false;
+  render();
+  log("Imported "+devices.length+" device configurations.");
+ }catch(error){
+  $("importMessage").textContent="Import failed: "+error.message;
+  log("CSV error: "+error.message);
+ }
+}
+
+function render(){
+ $("total").textContent=devices.length;
+ $("passed").textContent=devices.filter(d=>d.result==="PASS").length;
+ $("failed").textContent=devices.filter(d=>d.result==="FAIL").length;
+ $("notTested").textContent=devices.filter(d=>d.result==="NOT TESTED").length;
+
+ $("deviceTable").innerHTML=devices.map(d=>`
+ <tr>
+ <td>${escapeHTML(d.device_id)}</td>
+ <td>${escapeHTML(d.site_id)}</td>
+ <td>${escapeHTML(d.protocol)}</td>
+ <td>${escapeHTML(d.connection)}</td>
+ <td>${escapeHTML(d.telemetry)}</td>
+ <td><span class="badge ${d.result==="PASS"?"pass":d.result==="FAIL"?"fail":"pending"}">${escapeHTML(d.result)}</span></td>
+ <td>${escapeHTML(d.details)}</td>
+ </tr>`).join("");
+}
+
+function validateTelemetry(payload,device){
+ if(!payload||typeof payload!=="object")return "Invalid JSON";
+ if(payload.device_id!==device.device_id)return "Device ID mismatch";
+ if(typeof payload.temperature!=="number"||!Number.isFinite(payload.temperature))return "Invalid temperature";
+ if(payload.temperature<device.temperature_min||payload.temperature>device.temperature_max)return "Temperature outside range";
+
+ const timestamp=Date.parse(payload.timestamp);
+ if(!Number.isFinite(timestamp))return "Invalid timestamp";
+
+ const age=(Date.now()-timestamp)/1000;
+ if(age < -60 || age > 3600)return "Stale or future timestamp";
+
+ return null;
+}
+
+function publishSimulation(){
+ if(!devices.length)return;
+ if(typeof mqtt==="undefined"){alert("MQTT library unavailable.");return;}
+
+ $("simButton").disabled=true;
+ $("simMessage").textContent="Publishing test telemetry...";
+
+ let completed=0;
+ let failures=0;
+
+ devices.forEach(device=>{
+  const client=mqtt.connect(device.broker_url,{
+   clientId:"oc_sim_"+Math.random().toString(16).slice(2),
+   connectTimeout:10000,
+   reconnectPeriod:0,
+   clean:true
   });
-}
 
-async function importCSV() {
-  const file = $("csvFile").files[0];
+  let done=false;
 
-  if (!file) {
-    alert("Please select sample-devices.csv first.");
-    return;
+  function finish(error){
+   if(done)return;
+   done=true;
+   if(error){
+    failures++;
+    log(device.device_id+" simulator failed: "+error);
+   }else{
+    log(device.device_id+" test telemetry published.");
+   }
+   try{client.end(true);}catch(e){}
+   completed++;
+
+   if(completed===devices.length){
+    $("simMessage").textContent=
+      (completed-failures)+" published; "+failures+" failed. Now run the audit.";
+    $("simButton").disabled=false;
+   }
   }
 
-  try {
-    const text = await file.text();
-    const imported = parseCSV(text);
+  const timer=setTimeout(()=>finish("Connection timeout"),12000);
 
-    if (imported.some(d => !d.device_id || !d.site_id || !d.topic ||
-        !d.broker_url || !Number.isFinite(d.expected_interval_sec) ||
-        d.expected_interval_sec <= 0 ||
-        !Number.isFinite(d.temperature_min) ||
-        !Number.isFinite(d.temperature_max) ||
-        d.temperature_min > d.temperature_max)) {
-      throw new Error("One or more device configurations contain invalid or missing values.");
-    }
+  client.on("connect",()=>{
+   const payload={
+    device_id:device.device_id,
+    timestamp:new Date().toISOString(),
+    temperature:(device.temperature_min+device.temperature_max)/2,
+    status:"ONLINE"
+   };
 
-    if (imported.some(d => d.protocol !== "MQTT")) {
-      throw new Error("This version currently supports MQTT only.");
-    }
+   client.publish(device.topic,JSON.stringify(payload),{qos:0},error=>{
+    clearTimeout(timer);
+    finish(error?error.message:null);
+   });
+  });
 
-    if (new Set(imported.map(d => d.device_id)).size !== imported.length) {
-      throw new Error("Duplicate device IDs found in CSV.");
-    }
+  client.on("error",error=>{
+   clearTimeout(timer);
+   finish(error.message);
+  });
+ });
+}
 
-    devices = imported;
-    $("importMessage").textContent = imported.length + " device(s) imported successfully.";
-    $("auditButton").disabled = false;
+function auditDevice(device){
+ return new Promise(resolve=>{
+  if(typeof mqtt==="undefined"){
+   device.result="FAIL";
+   device.details="MQTT library unavailable";
+   resolve();
+   return;
+  }
+
+  let client,finished=false,received=0,valid=0,lastError="";
+  const timer=setTimeout(finish,20000);
+
+  function finish(){
+   if(finished)return;
+   finished=true;
+   clearTimeout(timer);
+   if(client)try{client.end(true);}catch(e){}
+
+   device.messages=received;
+
+   if(received===0){
+    device.connection=lastError?"FAIL":"PASS";
+    device.telemetry="FAIL";
+    device.result="FAIL";
+    device.details=lastError||"No telemetry received in 20 seconds";
+   }else if(valid>0){
+    device.connection="PASS";
+    device.telemetry="PASS";
+    device.result="PASS";
+    device.details=valid+" valid message(s) received";
+   }else{
+    device.connection="PASS";
+    device.telemetry="FAIL";
+    device.result="FAIL";
+    device.details=lastError||"Telemetry validation failed";
+   }
+
+   log(device.device_id+": "+device.result+" — "+device.details);
+   render();
+   resolve();
+  }
+
+  try{
+   client=mqtt.connect(device.broker_url,{
+    clientId:"oc_audit_"+Math.random().toString(16).slice(2),
+    connectTimeout:10000,
+    reconnectPeriod:0,
+    clean:true
+   });
+
+   client.on("connect",()=>{
+    device.connection="PASS";
     render();
-    log("Imported " + devices.length + " device configurations.");
-  } catch (error) {
-    $("importMessage").textContent = "Import failed: " + error.message;
-    log("CSV import failed: " + error.message);
-  }
-}
+    log(device.device_id+": Broker connected.");
 
-function render() {
-  $("total").textContent = devices.length;
-  $("passed").textContent = devices.filter(d => d.result === "PASS").length;
-  $("failed").textContent = devices.filter(d => d.result === "FAIL").length;
-  $("notTested").textContent = devices.filter(d => d.result === "NOT TESTED").length;
+    client.subscribe(device.topic,error=>{
+     if(error){lastError="Subscription failed: "+error.message;finish();}
+     else log(device.device_id+": Waiting for telemetry.");
+    });
+   });
 
-  $("deviceTable").innerHTML = devices.map((d, i) => `
-    <tr>
-      <td>${escapeHTML(d.device_id)}</td>
-      <td>${escapeHTML(d.site_id)}</td>
-      <td>${escapeHTML(d.protocol)}</td>
-      <td>${escapeHTML(d.connection)}</td>
-      <td>${escapeHTML(d.telemetry)}</td>
-      <td><span class="badge ${d.result === "PASS" ? "pass" : d.result === "FAIL" ? "fail" : "pending"}">${escapeHTML(d.result)}</span></td>
-      <td>${escapeHTML(d.details)}</td>
-    </tr>
-  `).join("") || `<tr><td colspan="7">No devices imported.</td></tr>`;
-}
+   client.on("message",(topic,message)=>{
+    if(topic!==device.topic)return;
+    received++;
 
-function validateTelemetry(payload, device) {
-  if (!payload || typeof payload !== "object") {
-    return "Invalid JSON object";
-  }
-
-  if (payload.device_id !== device.device_id) {
-    return "Device ID mismatch";
-  }
-
-  if (typeof payload.temperature !== "number" ||
-      !Number.isFinite(payload.temperature)) {
-    return "Missing or invalid temperature";
-  }
-
-  if (payload.temperature < device.temperature_min ||
-      payload.temperature > device.temperature_max) {
-    return "Temperature outside configured range";
-  }
-
-  const timestamp = Date.parse(payload.timestamp);
-  if (!Number.isFinite(timestamp)) return "Invalid timestamp";
-
-  const ageSeconds = (Date.now() - timestamp) / 1000;
-  if (ageSeconds < -60 || ageSeconds > 3600) {
-    return "Telemetry timestamp is stale or in the future";
-  }
-
-  return null;
-}
-
-function auditDevice(device) {
-  return new Promise(resolve => {
-    if (typeof mqtt === "undefined") {
-      device.result = "FAIL";
-      device.details = "MQTT library unavailable";
-      resolve();
-      return;
+    try{
+     const payload=JSON.parse(message.toString());
+     const error=validateTelemetry(payload,device);
+     if(error){lastError=error;log(device.device_id+": "+error);}
+     else{valid++;log(device.device_id+": Valid telemetry received.");}
+    }catch(e){
+     lastError="Invalid JSON";
     }
+   });
 
-    log("Testing " + device.device_id);
+   client.on("error",error=>{
+    lastError=error.message;
+    finish();
+   });
 
-    let client;
-    let finished = false;
-    let received = 0;
-    let valid = 0;
-    let lastError = "";
-
-    const timeout = setTimeout(() => {
-      finish();
-    }, 20000);
-
-    function finish() {
-      if (finished) return;
-      finished = true;
-      clearTimeout(timeout);
-
-      if (client) {
-        try {
-          client.end(true);
-        } catch (_) {}
-      }
-
-      device.messages = received;
-
-      if (received === 0) {
-        device.connection = lastError ? "FAIL" : "PASS";
-        device.telemetry = "FAIL";
-        device.result = "FAIL";
-        device.details = lastError || "Connected but no telemetry received in 20 seconds";
-      } else if (valid > 0) {
-        device.connection = "PASS";
-        device.telemetry = "PASS";
-        device.result = "PASS";
-        device.details = valid + " valid message(s) received";
-      } else {
-        device.connection = "PASS";
-        device.telemetry = "FAIL";
-        device.result = "FAIL";
-        device.details = "Messages received, but telemetry validation failed";
-      }
-
-      log(device.device_id + ": " + device.result + " — " + device.details);
-      render();
-      resolve();
-    }
-
-    try {
-      client = mqtt.connect(device.broker_url, {
-        clientId: "oc_" + Math.random().toString(16).slice(2),
-        connectTimeout: 10000,
-        reconnectPeriod: 0,
-        clean: true
-      });
-
-      client.on("connect", () => {
-        device.connection = "PASS";
-        log(device.device_id + ": MQTT connected. Subscribing...");
-        render();
-
-        client.subscribe(device.topic, error => {
-          if (error) {
-            lastError = "Subscription failed: " + error.message;
-            finish();
-          } else {
-            log(device.device_id + ": Subscribed. Waiting for telemetry.");
-          }
-        });
-      });
-
-      client.on("message", (topic, message) => {
-        if (topic !== device.topic) return;
-        received++;
-
-        try {
-          const payload = JSON.parse(message.toString());
-          const error = validateTelemetry(payload, device);
-
-          if (!error) {
-            valid++;
-            log(device.device_id + ": Valid telemetry received.");
-          } else {
-            lastError = error;
-            log(device.device_id + ": " + error);
-          }
-        } catch (_) {
-          lastError = "Invalid JSON telemetry";
-          log(device.device_id + ": Invalid JSON.");
-        }
-      });
-
-      client.on("error", error => {
-        lastError = error.message || "MQTT connection error";
-        log(device.device_id + ": " + lastError);
-        finish();
-      });
-
-      client.on("close", () => {
-        if (!finished && received === 0 && lastError) finish();
-      });
-
-    } catch (error) {
-      lastError = error.message;
-      finish();
-    }
-  });
-}
-
-async function runAudit() {
-  if (auditRunning || devices.length === 0) return;
-
-  auditRunning = true;
-  $("auditButton").disabled = true;
-
-  devices.forEach(d => {
-    d.connection = "NOT TESTED";
-    d.telemetry = "NOT TESTED";
-    d.result = "NOT TESTED";
-    d.details = "Audit in progress";
-    d.messages = 0;
-  });
-
-  render();
-  log("Commissioning audit started.");
-
-  for (const device of devices) {
-    await auditDevice(device);
+  }catch(error){
+   lastError=error.message;
+   finish();
   }
-
-  log("Commissioning audit completed.");
-  auditRunning = false;
-  $("auditButton").disabled = false;
-  render();
+ });
 }
 
-function downloadReport() {
-  if (!devices.length) {
-    alert("Import devices and run an audit first.");
-    return;
-  }
+async function runAudit(){
+ if(auditRunning||!devices.length)return;
+ auditRunning=true;
+ $("auditButton").disabled=true;
 
-  const headers = [
-    "device_id","site_id","protocol","topic",
-    "connection","telemetry","messages","result","details"
-  ];
+ devices.forEach(d=>{
+  d.connection="NOT TESTED";
+  d.telemetry="NOT TESTED";
+  d.result="NOT TESTED";
+  d.details="Audit in progress";
+  d.messages=0;
+ });
+ render();
 
-  const rows = devices.map(d => headers.map(h =>
-    '"' + String(d[h] ?? "").replace(/"/g, '""') + '"'
-  ).join(","));
+ log("Commissioning audit started.");
 
-  const csv = [headers.join(","), ...rows].join("\n");
-  const blob = new Blob([csv], {type:"text/csv"});
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = "opencommission-audit-report.csv";
-  a.click();
-  URL.revokeObjectURL(url);
-  log("Audit report downloaded.");
+ for(const device of devices){
+  await auditDevice(device);
+ }
+
+ log("Commissioning audit completed.");
+ auditRunning=false;
+ $("auditButton").disabled=false;
+ render();
 }
 
-function downloadSample() {
-  const csv = [
-    "device_id,site_id,protocol,broker_url,topic,expected_interval_sec,temperature_min,temperature_max",
-    "pump_01,site_01,MQTT,wss://broker.hivemq.com:8884/mqtt,opencommission/site_01/pump_01/telemetry,60,0,80",
-    "tank_01,site_01,MQTT,wss://broker.hivemq.com:8884/mqtt,opencommission/site_01/tank_01/telemetry,60,0,100"
-  ].join("\n");
+function downloadReport(){
+ if(!devices.length){alert("Import devices first.");return;}
 
-  const blob = new Blob([csv], {type:"text/csv"});
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = "sample-devices.csv";
-  a.click();
-  URL.revokeObjectURL(url);
+ const headers=["device_id","site_id","protocol","topic","connection","telemetry","messages","result","details"];
+ const rows=devices.map(d=>headers.map(h=>'"'+String(d[h]??"").replace(/"/g,'""')+'"').join(","));
+ const csv=[headers.join(","),...rows].join("\n");
+
+ const blob=new Blob([csv],{type:"text/csv"});
+ const url=URL.createObjectURL(blob);
+ const a=document.createElement("a");
+ a.href=url;
+ a.download="opencommission-audit-report.csv";
+ a.click();
+ URL.revokeObjectURL(url);
+ log("Audit report downloaded.");
+}
+
+function downloadSample(){
+ const csv=[
+ "device_id,site_id,protocol,broker_url,topic,expected_interval_sec,temperature_min,temperature_max",
+ "pump_01,site_01,MQTT,wss://broker.hivemq.com:8884/mqtt,opencommission/site_01/pump_01/telemetry,60,0,80",
+ "tank_01,site_01,MQTT,wss://broker.hivemq.com:8884/mqtt,opencommission/site_01/tank_01/telemetry,60,0,100"
+ ].join("\n");
+
+ const blob=new Blob([csv],{type:"text/csv"});
+ const url=URL.createObjectURL(blob);
+ const a=document.createElement("a");
+ a.href=url;
+ a.download="sample-devices.csv";
+ a.click();
+ URL.revokeObjectURL(url);
 }
 </script>
-
 </body>
 </html>
