@@ -1,0 +1,245 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>OpenCommission | Device Commissioning</title>
+<script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#0b1220;color:#e5e7eb;font-family:Arial,sans-serif}
+header{padding:22px 5%;background:#111c2e;border-bottom:1px solid #26364d}
+header h1{margin:0;color:#60a5fa}
+header p{color:#9ca3af;margin:8px 0 0}
+main{max-width:1100px;margin:28px auto;padding:0 18px}
+.panel{background:#142136;border:1px solid #26364d;border-radius:12px;padding:20px;margin-bottom:20px}
+h2{font-size:18px;margin-top:0}
+input{width:100%;padding:12px;margin:7px 0 14px;background:#0b1220;color:white;border:1px solid #34465f;border-radius:6px}
+button{padding:11px 16px;background:#2563eb;color:white;border:0;border-radius:6px;cursor:pointer;margin:4px}
+button:hover{background:#1d4ed8}
+.device{padding:15px;margin:12px 0;background:#0b1220;border:1px solid #34465f;border-radius:8px}
+.status{font-weight:bold}
+small{color:#9ca3af}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;color:#a7f3d0}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:14px}
+.metric{background:#0b1220;padding:16px;border-radius:8px}
+.metric strong{font-size:25px;display:block;margin-top:8px}
+</style>
+</head>
+<body>
+<header>
+<h1>OpenCommission</h1>
+<p>Enterprise IoT Device Commissioning & Validation Platform</p>
+</header>
+<main>
+<div class="panel">
+<h2>Commissioning Overview</h2>
+<div class="grid">
+<div class="metric">Registered devices<strong id="total">0</strong></div>
+<div class="metric">Real MQTT tests passed<strong id="passed">0</strong></div>
+<div class="metric">Failed tests<strong id="failed">0</strong></div>
+<div class="metric">Not tested<strong id="pending">0</strong></div>
+</div>
+</div>
+
+<div class="panel">
+<h2>Register a Device</h2>
+<label>Device ID</label>
+<input id="deviceId" placeholder="e.g. pump_001">
+<label>MQTT Broker URL</label>
+<input id="broker" value="wss://broker.hivemq.com:8884/mqtt">
+<label>MQTT Telemetry Topic</label>
+<input id="topic" placeholder="opencommission/site01/pump_001/telemetry">
+<label>Expected heartbeat interval (seconds)</label>
+<input id="interval" type="number" value="30" min="1">
+<button onclick="addDevice()">Register Device</button>
+<small>Use a topic your device is configured to publish to. The public broker is for development only.</small>
+</div>
+
+<div class="panel">
+<h2>Device Commissioning Tests</h2>
+<div id="devices">No devices registered yet.</div>
+</div>
+
+<div class="panel">
+<h2>Test Evidence / Activity Log</h2>
+<pre id="logs">OpenCommission ready.</pre>
+</div>
+</main>
+
+<script>
+let devices=[];
+
+function log(message){
+ const box=document.getElementById("logs");
+ box.textContent=new Date().toLocaleTimeString()+" - "+message+"\n"+box.textContent;
+}
+
+function update(){
+ document.getElementById("total").textContent=devices.length;
+ document.getElementById("passed").textContent=devices.filter(d=>d.status==="PASS").length;
+ document.getElementById("failed").textContent=devices.filter(d=>d.status==="FAIL").length;
+ document.getElementById("pending").textContent=devices.filter(d=>d.status==="NOT TESTED").length;
+
+ document.getElementById("devices").innerHTML=devices.map((d,i)=>`
+ <div class="device">
+ <strong>${escapeHTML(d.id)}</strong>
+ <p>Topic: ${escapeHTML(d.topic)}</p>
+ <p>Broker: ${escapeHTML(d.broker)}</p>
+ <p>Test status: <span class="status">${d.status}</span></p>
+ <p>Messages received: ${d.messages}</p>
+ <p>Last message: ${d.lastMessage||"None"}</p>
+ <button onclick="testDevice(${i})">Run MQTT Test</button>
+ <button onclick="removeDevice(${i})">Remove</button>
+ <pre>${escapeHTML(d.evidence||"No test evidence yet.")}</pre>
+ </div>`).join("")||"No devices registered yet.";
+}
+
+function escapeHTML(value){
+ return String(value).replace(/[&<>"']/g,c=>({
+ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
+ })[c]);
+}
+
+function addDevice(){
+ const id=document.getElementById("deviceId").value.trim();
+ const broker=document.getElementById("broker").value.trim();
+ const topic=document.getElementById("topic").value.trim();
+ const interval=Number(document.getElementById("interval").value);
+
+ if(!id||!broker||!topic||!Number.isFinite(interval)||interval<1){
+  alert("Enter a valid device ID, broker, topic and heartbeat interval.");
+  return;
+ }
+ if(devices.some(d=>d.id===id)){
+  alert("Device ID already exists.");
+  return;
+ }
+
+ devices.push({id,broker,topic,interval,status:"NOT TESTED",messages:0,lastMessage:"",evidence:""});
+ document.getElementById("deviceId").value="";
+ document.getElementById("topic").value="";
+ log("Device registered: "+id);
+ update();
+}
+
+function removeDevice(i){
+ devices[i].client?.end(true);
+ devices.splice(i,1);
+ update();
+}
+
+function testDevice(i){
+ const d=devices[i];
+ if(typeof mqtt==="undefined"){
+  d.status="FAIL";
+  d.evidence="MQTT library failed to load.";
+  log(d.id+": MQTT library unavailable.");
+  update();
+  return;
+ }
+ if(d.client){
+  d.client.end(true);
+ }
+ d.status="NOT TESTED";
+ d.messages=0;
+ d.lastMessage="";
+ d.evidence="Connecting to MQTT broker...";
+ update();
+ log(d.id+": Starting real MQTT broker connection test.");
+
+ let client;
+ try{
+  client=mqtt.connect(d.broker,{connectTimeout:10000,reconnectPeriod:0,clean:true});
+  d.client=client;
+ }catch(error){
+  d.status="FAIL";
+  d.evidence="Connection error: "+error.message;
+  update();
+  return;
+ }
+
+ let finished=false;
+ const timer=setTimeout(()=>{
+  if(finished)return;
+  finished=true;
+  d.status="FAIL";
+  d.evidence="No telemetry received within 15 seconds. Broker connection alone does not prove device connectivity.";
+  client.end(true);
+  log(d.id+": FAIL - no telemetry received.");
+  update();
+ },15000);
+
+ client.on("connect",()=>{
+  log(d.id+": MQTT broker connection successful. Subscribing to topic.");
+  client.subscribe(d.topic,{qos:0},error=>{
+   if(error){
+    clearTimeout(timer);
+    finished=true;
+    d.status="FAIL";
+    d.evidence="Subscription failed: "+error.message;
+    client.end(true);
+    update();
+   }else{
+    d.evidence="Broker connection and topic subscription successful. Waiting for actual telemetry.";
+    update();
+   }
+  });
+ });
+
+ client.on("message",(topic,payload)=>{
+  if(finished)return;
+  try{
+   const raw=payload.toString();
+   const data=JSON.parse(raw);
+   const required=["device_id","timestamp"];
+   const missing=required.filter(k=>data[k]===undefined);
+   d.messages++;
+   d.lastMessage=new Date().toLocaleTimeString();
+
+   if(data.device_id!==d.id){
+    d.status="FAIL";
+    d.evidence="Received message has a different device_id.";
+   }else if(missing.length){
+    d.status="FAIL";
+    d.evidence="Missing required fields: "+missing.join(", ");
+   }else if(!Number.isFinite(Date.parse(data.timestamp))){
+    d.status="FAIL";
+    d.evidence="Invalid timestamp in telemetry.";
+   }else{
+    d.status="PASS";
+    d.evidence="REAL MQTT TEST: Actual message received and basic JSON, device ID and timestamp validation passed.";
+   }
+   finished=true;
+   clearTimeout(timer);
+   client.end(true);
+   log(d.id+": "+d.status+" - "+d.evidence);
+   update();
+  }catch(error){
+   finished=true;
+   clearTimeout(timer);
+   d.status="FAIL";
+   d.evidence="Invalid JSON telemetry: "+error.message;
+   client.end(true);
+   log(d.id+": FAIL - invalid telemetry.");
+   update();
+  }
+ });
+
+ client.on("error",error=>{
+  if(finished)return;
+  finished=true;
+  clearTimeout(timer);
+  d.status="FAIL";
+  d.evidence="MQTT connection error: "+error.message;
+  log(d.id+": MQTT connection failed.");
+  client.end(true);
+  update();
+ });
+}
+
+update();
+</script>
+</body>
+</html>
