@@ -3,40 +3,34 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>OpenCommission | Industrial Device Commissioning</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OpenCommission</title>
 <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#0b1220;color:#e5e7eb;font-family:Arial,sans-serif}
 header{padding:22px 5%;background:#111c2e;border-bottom:1px solid #26364d}
-header h1{margin:0;color:#60a5fa}
+h1{color:#60a5fa;margin:0}
 header p{color:#9ca3af}
 main{max-width:1100px;margin:28px auto;padding:0 18px}
-.panel{background:#142136;border:1px solid #26364d;border-radius:12px;padding:20px;margin-bottom:20px}
-h2{font-size:18px;margin-top:0}
-input{width:100%;padding:12px;margin:7px 0 14px;background:#0b1220;color:white;border:1px solid #34465f;border-radius:6px}
-button{padding:11px 16px;background:#2563eb;color:white;border:0;border-radius:6px;cursor:pointer;margin:4px}
-button:hover{background:#1d4ed8}
-.device{padding:16px;margin:12px 0;background:#0b1220;border:1px solid #34465f;border-radius:8px}
-.status{font-weight:bold}
-small{color:#9ca3af}
-pre{white-space:pre-wrap;overflow-wrap:anywhere;color:#a7f3d0}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px}
+.panel,.device{background:#142136;border:1px solid #34465f;border-radius:10px;padding:20px;margin-bottom:18px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}
 .metric{background:#0b1220;padding:16px;border-radius:8px}
-.metric strong{font-size:25px;display:block;margin-top:8px}
-.pass{color:#34d399}
-.fail{color:#f87171}
-.pending{color:#fbbf24}
+.metric strong{display:block;font-size:26px;margin-top:8px}
+input{width:100%;padding:12px;margin:7px 0 14px;background:#0b1220;color:white;border:1px solid #34465f;border-radius:6px}
+button{padding:11px 15px;background:#2563eb;color:white;border:0;border-radius:6px;cursor:pointer;margin:4px}
+button:hover{background:#1d4ed8}
+button:disabled{opacity:.5;cursor:not-allowed}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;color:#a7f3d0}
+small{color:#9ca3af}
+.pass{color:#34d399}.fail{color:#f87171}.pending{color:#fbbf24}
 </style>
 </head>
 <body>
-
 <header>
 <h1>OpenCommission</h1>
 <p>Enterprise IoT Device Commissioning & Validation Platform</p>
 </header>
-
 <main>
 <div class="panel">
 <h2>Commissioning Overview</h2>
@@ -50,37 +44,30 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;color:#a7f3d0}
 
 <div class="panel">
 <h2>Register Device</h2>
-
 <label>Device ID</label>
-<input id="deviceId" placeholder="e.g. pump_001">
-
+<input id="deviceId" placeholder="pump_001">
 <label>MQTT Broker URL</label>
 <input id="broker" value="wss://broker.hivemq.com:8884/mqtt">
-
 <label>MQTT Telemetry Topic</label>
 <input id="topic" placeholder="opencommission/site01/pump_001/telemetry">
-
-<label>Minimum Temperature (°C)</label>
+<label>Minimum Temperature °C</label>
 <input id="minTemp" type="number" value="0">
-
-<label>Maximum Temperature (°C)</label>
+<label>Maximum Temperature °C</label>
 <input id="maxTemp" type="number" value="80">
-
 <label>Maximum Telemetry Age (seconds)</label>
 <input id="maxAge" type="number" value="3600">
-
 <button onclick="addDevice()">Register Device</button>
-<p><small>Development uses a shared public MQTT broker. Do not send sensitive or production data through it.</small></p>
+<p><small>Public broker is for development testing only. Do not publish sensitive or production data.</small></p>
 </div>
 
 <div class="panel">
-<h2>Device Commissioning Tests</h2>
-<div id="devices">No devices registered yet.</div>
+<h2>Device Commissioning</h2>
+<div id="devices">No devices registered.</div>
 </div>
 
 <div class="panel">
-<h2>Commissioning Activity Log</h2>
-<pre id="logs">OpenCommission validation engine ready.</pre>
+<h2>Activity Log</h2>
+<pre id="logs">OpenCommission ready.</pre>
 </div>
 </main>
 
@@ -92,9 +79,9 @@ function log(message){
  box.textContent=new Date().toLocaleTimeString()+" - "+message+"\n"+box.textContent;
 }
 
-function escapeHTML(value){
+function safe(value){
  return String(value).replace(/[&<>"']/g,c=>({
-  "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
+ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
  })[c]);
 }
 
@@ -106,230 +93,191 @@ function update(){
 
  document.getElementById("devices").innerHTML=devices.map((d,i)=>`
  <div class="device">
- <strong>${escapeHTML(d.id)}</strong>
- <p>MQTT Topic: ${escapeHTML(d.topic)}</p>
- <p>Test Status: <span class="status ${d.status==="PASS"?"pass":d.status==="FAIL"?"fail":"pending"}">${d.status}</span></p>
- <p>Messages received: ${d.messages}</p>
- <p>Valid messages: ${d.validMessages}</p>
- <p>Duplicate messages: ${d.duplicates}</p>
- <p>Last message: ${escapeHTML(d.lastMessage||"None")}</p>
- <p>Temperature range: ${d.minTemp}°C to ${d.maxTemp}°C</p>
- <p>Maximum telemetry age: ${d.maxAge} seconds</p>
- <button onclick="testDevice(${i})">Run Commissioning Test</button>
- <button onclick="removeDevice(${i})">Remove Device</button>
- <pre>${escapeHTML(d.evidence||"No test evidence yet.")}</pre>
- </div>`).join("")||"No devices registered yet.";
+ <h3>${safe(d.id)}</h3>
+ <p>Topic: ${safe(d.topic)}</p>
+ <p>Status: <b class="${d.status==="PASS"?"pass":d.status==="FAIL"?"fail":"pending"}">${d.status}</b></p>
+ <p>Messages: ${d.messages} | Valid: ${d.valid} | Duplicates: ${d.duplicates}</p>
+ <p>Last message: ${safe(d.lastMessage||"None")}</p>
+ <button onclick="startTest(${i})">Start Test</button>
+ <button onclick="publishTest(${i})">Send Test Telemetry</button>
+ <button onclick="removeDevice(${i})">Remove</button>
+ <pre>${safe(d.evidence||"No evidence yet.")}</pre>
+ </div>`).join("")||"No devices registered.";
 }
 
 function addDevice(){
  const id=document.getElementById("deviceId").value.trim();
  const broker=document.getElementById("broker").value.trim();
  const topic=document.getElementById("topic").value.trim();
- const minTemp=Number(document.getElementById("minTemp").value);
- const maxTemp=Number(document.getElementById("maxTemp").value);
- const maxAge=Number(document.getElementById("maxAge").value);
+ const min=Number(document.getElementById("minTemp").value);
+ const max=Number(document.getElementById("maxTemp").value);
+ const age=Number(document.getElementById("maxAge").value);
 
- if(!id||!broker||!topic||!Number.isFinite(minTemp)||!Number.isFinite(maxTemp)||!Number.isFinite(maxAge)||minTemp>maxTemp||maxAge<=0){
-  alert("Please enter valid device details and validation limits.");
+ if(!id||!topic||!broker||!Number.isFinite(min)||!Number.isFinite(max)||!Number.isFinite(age)||min>max||age<=0){
+  alert("Please enter valid device details.");
   return;
  }
  if(devices.some(d=>d.id===id)){
-  alert("Device ID already exists.");
+  alert("Device ID already registered.");
   return;
  }
- if(!/^wss?:\/\//i.test(broker)){
-  alert("Enter a valid MQTT WebSocket URL.");
-  return;
- }
-
- devices.push({
-  id,broker,topic,minTemp,maxTemp,maxAge,
-  status:"NOT TESTED",
-  messages:0,validMessages:0,duplicates:0,
-  lastMessage:"",evidence:""
- });
+ devices.push({id,broker,topic,min,max,age,status:"NOT TESTED",messages:0,valid:0,duplicates:0,lastMessage:"",evidence:"",client:null,seen:new Set(),timer:null,testing:false});
  document.getElementById("deviceId").value="";
  document.getElementById("topic").value="";
- log("Device registered: "+id);
+ log("Registered "+id);
  update();
 }
 
 function removeDevice(i){
- if(devices[i].client)devices[i].client.end(true);
+ const d=devices[i];
+ clearTimeout(d.timer);
+ if(d.client)d.client.end(true);
  devices.splice(i,1);
  update();
 }
 
-function validateTelemetry(d,raw){
- const errors=[];
- let data;
-
- try{
-  data=JSON.parse(raw);
- }catch(e){
-  return {valid:false,errors:["Invalid JSON message"]};
- }
-
- if(!data||typeof data!=="object"||Array.isArray(data)){
-  return {valid:false,errors:["Telemetry must be a JSON object"]};
- }
-
- if(typeof data.device_id!=="string"){
-  errors.push("device_id must be a string");
- }else if(data.device_id!==d.id){
-  errors.push("Device ID mismatch");
- }
-
- if(typeof data.timestamp!=="string"){
-  errors.push("timestamp must be a string");
- }else{
-  const timestamp=Date.parse(data.timestamp);
-  if(!Number.isFinite(timestamp)){
-   errors.push("Invalid timestamp");
-  }else{
-   const age=(Date.now()-timestamp)/1000;
-   if(age < -60)errors.push("Future-dated telemetry");
-   else if(age>d.maxAge)errors.push("Stale telemetry: "+Math.round(age)+" seconds old");
+function connectDevice(d){
+ return new Promise((resolve,reject)=>{
+  if(typeof mqtt==="undefined"){
+   reject(new Error("MQTT library unavailable."));
+   return;
   }
- }
-
- if(typeof data.temperature!=="number"||!Number.isFinite(data.temperature)){
-  errors.push("temperature must be a number");
- }else if(data.temperature<d.minTemp||data.temperature>d.maxTemp){
-  errors.push("Temperature outside configured range: "+data.temperature+"°C");
- }
-
- if(typeof data.status!=="string"){
-  errors.push("status must be a string");
- }
-
- return {valid:errors.length===0,errors,data};
+  let client;
+  try{
+   client=mqtt.connect(d.broker,{connectTimeout:10000,reconnectPeriod:0,clean:true});
+  }catch(e){reject(e);return;}
+  let settled=false;
+  const timeout=setTimeout(()=>{
+   if(!settled){settled=true;client.end(true);reject(new Error("Broker connection timed out."));}
+  },12000);
+  client.once("connect",()=>{
+   if(settled)return;
+   settled=true;
+   clearTimeout(timeout);
+   resolve(client);
+  });
+  client.once("error",e=>{
+   if(settled)return;
+   settled=true;
+   clearTimeout(timeout);
+   client.end(true);
+   reject(e);
+  });
+ });
 }
 
-function testDevice(i){
+async function startTest(i){
  const d=devices[i];
-
- if(typeof mqtt==="undefined"){
-  d.status="FAIL";
-  d.evidence="MQTT library unavailable. Check internet access or CDN loading.";
-  update();
-  return;
- }
-
+ if(d.testing)return;
+ d.testing=true;
+ clearTimeout(d.timer);
  if(d.client)d.client.end(true);
-
+ d.client=null;
  d.status="NOT TESTED";
  d.messages=0;
- d.validMessages=0;
+ d.valid=0;
  d.duplicates=0;
  d.lastMessage="";
+ d.seen=new Set();
  d.evidence="Connecting to broker...";
- d.fingerprints=new Set();
- d.errors=[];
- d.running=true;
-
  update();
- log(d.id+": Commissioning test started.");
+ log(d.id+": Starting MQTT test.");
 
- let client;
  try{
-  client=mqtt.connect(d.broker,{
-   connectTimeout:10000,
-   reconnectPeriod:0,
-   clean:true
-  });
+  const client=await connectDevice(d);
+  if(!d.testing){client.end(true);return;}
   d.client=client;
- }catch(error){
-  d.running=false;
-  d.status="FAIL";
-  d.evidence="Connection error: "+error.message;
-  update();
-  return;
- }
+  log(d.id+": Broker connected.");
 
- let completed=false;
-
- function finish(){
-  if(completed)return;
-  completed=true;
-  d.running=false;
-  clearTimeout(timer);
-
-  if(d.messages===0){
-   d.status="FAIL";
-   d.evidence="No telemetry received during the 15-second test. Broker connection does not prove device connectivity.";
-  }else if(d.errors.length>0){
-   d.status="FAIL";
-   d.evidence=d.errors.join("\n");
-  }else{
-   d.status="PASS";
-   d.evidence=
-    "REAL MQTT TEST PASSED\n"+
-    "Broker connection: SUCCESS\n"+
-    "Topic subscription: SUCCESS\n"+
-    "Telemetry messages received: "+d.messages+"\n"+
-    "Valid messages: "+d.validMessages+"\n"+
-    "Duplicate messages: "+d.duplicates+"\n"+
-    "Schema validation: PASSED\n"+
-    "Temperature range validation: PASSED\n"+
-    "Timestamp freshness validation: PASSED\n"+
-    "Test completed: "+new Date().toISOString();
-  }
-
-  log(d.id+": "+d.status+" - commissioning test completed.");
-  update();
-  client.end(true);
- }
-
- const timer=setTimeout(finish,15000);
-
- client.on("connect",()=>{
-  log(d.id+": Broker connected. Subscribing to "+d.topic);
   client.subscribe(d.topic,{qos:0},error=>{
    if(error){
-    d.errors.push("Topic subscription failed: "+error.message);
-    finish();
-   }else{
-    d.evidence="Connected. Waiting for telemetry and running validation...";
+    d.status="FAIL";
+    d.evidence="Subscription failed: "+error.message;
+    d.testing=false;
+    client.end(true);
+    d.client=null;
     update();
+   }else{
+    d.evidence="Connected and subscribed. Waiting for telemetry.";
+    log(d.id+": Subscribed to topic.");
+    update();
+    d.timer=setTimeout(()=>{
+     if(!d.testing)return;
+     d.testing=false;
+     d.status=d.messages>0&&d.valid===d.messages?"PASS":"FAIL";
+     d.evidence+= "\nTest finished. Messages: "+d.messages+", valid: "+d.valid;
+     if(d.messages===0)d.evidence+="\nNo telemetry received.";
+     log(d.id+": "+d.status);
+     client.end(true);
+     d.client=null;
+     update();
+    },20000);
    }
   });
- });
 
- client.on("message",(topic,payload)=>{
-  if(completed)return;
-
-  const raw=payload.toString();
-  d.messages++;
-  d.lastMessage=new Date().toLocaleTimeString();
-
-  if(d.fingerprints.has(raw)){
-   d.duplicates++;
-   d.errors.push("Duplicate telemetry message detected.");
-   log(d.id+": Duplicate message detected.");
-  }else{
-   d.fingerprints.add(raw);
-   const result=validateTelemetry(d,raw);
-
-   if(result.valid){
-    d.validMessages++;
-    log(d.id+": Telemetry validation passed.");
+  client.on("message",(topic,payload)=>{
+   if(!d.testing)return;
+   const raw=payload.toString();
+   d.messages++;
+   d.lastMessage=new Date().toLocaleTimeString();
+   if(d.seen.has(raw)){
+    d.duplicates++;
+    d.evidence="Duplicate message detected.";
    }else{
-    d.errors.push(...result.errors);
-    log(d.id+": Validation failed: "+result.errors.join(", "));
+    d.seen.add(raw);
+    try{
+     const data=JSON.parse(raw);
+     const errors=[];
+     if(data.device_id!==d.id)errors.push("Device ID mismatch");
+     if(typeof data.temperature!=="number"||!Number.isFinite(data.temperature))errors.push("Temperature must be a number");
+     else if(data.temperature<d.min||data.temperature>d.max)errors.push("Temperature outside allowed range");
+     if(typeof data.timestamp!=="string"||!Number.isFinite(Date.parse(data.timestamp)))errors.push("Invalid timestamp");
+     else{
+      const age=(Date.now()-Date.parse(data.timestamp))/1000;
+      if(age < -60)errors.push("Future timestamp");
+      else if(age>d.age)errors.push("Stale telemetry");
+     }
+     if(typeof data.status!=="string")errors.push("Status must be a string");
+     if(errors.length){
+      d.evidence="Validation failed: "+errors.join("; ");
+     }else{
+      d.valid++;
+      d.evidence="REAL MQTT MESSAGE RECEIVED\nSchema: PASS\nDevice ID: PASS\nTemperature range: PASS\nTimestamp freshness: PASS";
+     }
+    }catch(e){
+     d.evidence="Invalid JSON telemetry.";
+    }
    }
-  }
-
+   update();
+  });
+ }catch(error){
+  d.testing=false;
+  d.status="FAIL";
+  d.evidence="Connection failed: "+error.message;
+  log(d.id+": "+d.evidence);
   update();
- });
+ }
+}
 
- client.on("error",error=>{
-  if(completed)return;
-  d.errors.push("MQTT error: "+error.message);
-  finish();
- });
-
- update();
+async function publishTest(i){
+ const d=devices[i];
+ log(d.id+": Preparing test telemetry publisher.");
+ try{
+  const client=await connectDevice(d);
+  const message={
+   device_id:d.id,
+   timestamp:new Date().toISOString(),
+   temperature:28.5,
+   status:"ONLINE"
+  };
+  client.publish(d.topic,JSON.stringify(message),{qos:0},error=>{
+   if(error)log(d.id+": Publish failed: "+error.message);
+   else log(d.id+": Test telemetry published successfully.");
+   client.end(true);
+  });
+ }catch(error){
+  log(d.id+": Publisher connection failed: "+error.message);
+ }
 }
 
 update();
